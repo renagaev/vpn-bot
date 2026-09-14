@@ -63,7 +63,9 @@ public class GetSubJsonQueryHandler(
                 merged.Add(doc.RootElement.Clone());
         }
 
-        return JsonSerializer.Serialize(merged);
+        var arr = merged.ToArray();
+        Random.Shared.Shuffle(arr);
+        return JsonSerializer.Serialize(arr);
     }
 
     private async Task TrackAccessAsync(long userId, string? userAgent, string? hwid,
