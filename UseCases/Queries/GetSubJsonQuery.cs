@@ -6,6 +6,7 @@ using Infrastructure.Interfaces.HappSpoofer;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace UseCases.Queries;
@@ -19,7 +20,8 @@ public class GetSubJsonQueryHandler(
     IMemoryCache cache,
     IHappSpoofer spoofer,
     IXrayToSingBoxConverter converter,
-    IOptions<SubscriptionsSettings> options)
+    IOptions<SubscriptionsSettings> options,
+    ILogger<GetSubJsonQueryHandler> logger)
     : IRequestHandler<GetSubJsonQuery, Subscription?>
 {
     public async Task<Subscription?> Handle(GetSubJsonQuery request, CancellationToken cancellationToken)
@@ -51,16 +53,23 @@ public class GetSubJsonQueryHandler(
         return value;
     }
 
-    private static string MergeSubscriptionResponses(IEnumerable<string> rawResponses)
+    private string MergeSubscriptionResponses(IEnumerable<string> rawResponses)
     {
         var merged = new List<JsonElement>();
         foreach (var raw in rawResponses)
         {
-            using var doc = JsonDocument.Parse(raw);
-            if (doc.RootElement.ValueKind == JsonValueKind.Array)
-                merged.AddRange(doc.RootElement.EnumerateArray().Select(e => e.Clone()));
-            else
-                merged.Add(doc.RootElement.Clone());
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    merged.AddRange(doc.RootElement.EnumerateArray().Select(e => e.Clone()));
+                else
+                    merged.Add(doc.RootElement.Clone());
+            }
+            catch (JsonException ex)
+            {
+                logger.LogWarning(ex, "Skipping subscription response that is not valid JSON: {Body}", raw);
+            }
         }
 
         var arr = merged.ToArray();
